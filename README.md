@@ -5,6 +5,13 @@
 Полноценный браузер для Wear OS на базе **GeckoView 140** (движок Firefox), а не WebView-заглушка.
 Реальный JavaScript, cookies, формы и современные сайты на круглом экране часов.
 
+## Скачать
+
+- **[WatchBrowser-1.0.0-universal.apk](https://github.com/Alexvoda12/watch-browser/releases/download/v1.0.0/WatchBrowser-1.0.0-universal.apk)** —
+  универсальный APK для `armeabi-v7a` и `arm64-v8a` (≈291 МБ).
+- **[WatchBrowser-1.0.0-source.zip](https://github.com/Alexvoda12/watch-browser/releases/download/v1.0.0/WatchBrowser-1.0.0-source.zip)** —
+  исходники проекта.
+
 | Старт | Поиск | Браузер |
 |:---:|:---:|:---:|
 | <img src="docs/screenshots/01-start.png" width="180"> | <img src="docs/screenshots/02-search.png" width="180"> | <img src="docs/screenshots/03-browser.png" width="180"> |
