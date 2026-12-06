@@ -1,0 +1,26 @@
+# Gradle / Android build output
+.gradle/
+**/build/
+.kotlin/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+
+# IDE
+.idea/
+*.iml
+.DS_Store
+
+# Packages / sideload artifacts (too large for GitHub)
+*.apk
+*.aab
+*.apks
+*.zip
+
+# Debug screenshots (selected images live in docs/screenshots)
+screens/
+
+# Local test artifacts
+testserver.log
+*.log
