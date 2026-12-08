@@ -40,6 +40,8 @@ data class SettingsData(
     val cookiePolicy: CookiePolicy = CookiePolicy.ALL,
     val javaScript: Boolean = true,
     val blockPopups: Boolean = true,
+    /** Disable multisample anti-aliasing and other GPU extras to reduce watch heating. */
+    val powerSaving: Boolean = true,
     val theme: ThemeId = ThemeId.BLACK_BLUE,
     val language: Language = Language.SYSTEM,
     val desktopHosts: Set<String> = emptySet(),

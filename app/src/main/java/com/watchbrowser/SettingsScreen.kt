@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BatterySaver
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Check
@@ -148,6 +149,13 @@ fun SettingsScreen(
             checked = settings.blockPopups,
             onToggle = { onUpdateSettings { it.copy(blockPopups = !it.blockPopups) } },
             leading = Icons.Filled.Tab,
+        )
+        SettingsSwitchRow(
+            title = strings.powerSaving,
+            subtitle = strings.powerSavingHint,
+            checked = settings.powerSaving,
+            onToggle = { onUpdateSettings { it.copy(powerSaving = !it.powerSaving) } },
+            leading = Icons.Filled.BatterySaver,
         )
         SettingsRow(
             title = strings.cookies,

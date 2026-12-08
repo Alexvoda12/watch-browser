@@ -20,8 +20,8 @@ android {
         applicationId = "com.watchbrowser"
         minSdk = 30
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
         vectorDrawables.useSupportLibrary = true
         ndk {
             // The physical watch is 32-bit ARM; x86_64 is only used for emulator smoke tests.

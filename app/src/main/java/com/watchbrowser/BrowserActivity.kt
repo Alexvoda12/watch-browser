@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.PowerManager
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -27,6 +28,14 @@ open class BrowserActivity : ComponentActivity() {
     var controller: BrowserController? = null
         private set
     private var pendingFileCallback: ((Array<Uri>?) -> Unit)? = null
+    private val powerManager: PowerManager? by lazy {
+        getSystemService(PowerManager::class.java)
+    }
+    private var lastThermalStatus = PowerManager.THERMAL_STATUS_NONE
+    private val thermalListener = PowerManager.OnThermalStatusChangedListener { status ->
+        lastThermalStatus = status
+        controller?.onThermalStatus(status)
+    }
 
     private val filePicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val callback = pendingFileCallback
@@ -52,6 +61,8 @@ open class BrowserActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
         window.setBackgroundDrawableResource(android.R.color.black)
         enterImmersiveMode()
+        lastThermalStatus = powerManager?.currentThermalStatus ?: PowerManager.THERMAL_STATUS_NONE
+        runCatching { powerManager?.addThermalStatusListener(mainExecutor, thermalListener) }
 
         val app = application as WatchBrowserApp
         container = app.container
@@ -72,6 +83,7 @@ open class BrowserActivity : ComponentActivity() {
 
     private fun showRoot() {
         val browser = controller ?: return
+        browser.onThermalStatus(lastThermalStatus)
         setContent {
             WatchBrowserRoot(
                 activity = this,
@@ -97,10 +109,13 @@ open class BrowserActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        enterImmersiveMode()
         if (!privateSession) {
             container.settings.refreshFromMirror()
         }
+        lastThermalStatus = powerManager?.currentThermalStatus ?: PowerManager.THERMAL_STATUS_NONE
         controller?.onResume()
+        controller?.onThermalStatus(lastThermalStatus)
     }
 
     override fun onPause() {
@@ -112,6 +127,7 @@ open class BrowserActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        runCatching { powerManager?.removeThermalStatusListener(thermalListener) }
         val browser = controller
         browser?.destroy()
         controller = null

@@ -41,6 +41,7 @@ private object SettingsKeys {
     val COOKIES = stringPreferencesKey("cookies")
     val JAVASCRIPT = booleanPreferencesKey("javascript")
     val BLOCK_POPUPS = booleanPreferencesKey("block_popups")
+    val POWER_SAVING = booleanPreferencesKey("power_saving")
     val THEME = stringPreferencesKey("theme")
     val LANGUAGE = stringPreferencesKey("language")
     val DESKTOP_HOSTS = stringSetPreferencesKey("desktop_hosts")
@@ -168,6 +169,7 @@ private fun Preferences.toSettings(): SettingsData {
         }.getOrDefault(d.cookiePolicy),
         javaScript = this[SettingsKeys.JAVASCRIPT] ?: d.javaScript,
         blockPopups = this[SettingsKeys.BLOCK_POPUPS] ?: d.blockPopups,
+        powerSaving = this[SettingsKeys.POWER_SAVING] ?: d.powerSaving,
         theme = runCatching {
             ThemeId.valueOf(this[SettingsKeys.THEME] ?: d.theme.name)
         }.getOrDefault(d.theme),
@@ -191,6 +193,7 @@ private fun androidx.datastore.preferences.core.MutablePreferences.writeSettings
     this[SettingsKeys.COOKIES] = s.cookiePolicy.name
     this[SettingsKeys.JAVASCRIPT] = s.javaScript
     this[SettingsKeys.BLOCK_POPUPS] = s.blockPopups
+    this[SettingsKeys.POWER_SAVING] = s.powerSaving
     this[SettingsKeys.THEME] = s.theme.name
     this[SettingsKeys.LANGUAGE] = s.language.name
     this[SettingsKeys.DESKTOP_HOSTS] = s.desktopHosts
@@ -222,6 +225,7 @@ fun readSettingsMirror(context: Context): SettingsData? = synchronized(MIRROR_LO
             }.getOrDefault(CookiePolicy.ALL),
             javaScript = json.optBoolean("javaScript", true),
             blockPopups = json.optBoolean("blockPopups", true),
+            powerSaving = json.optBoolean("powerSaving", true),
             theme = runCatching {
                 ThemeId.valueOf(json.optString("theme", ThemeId.BLACK_BLUE.name))
             }.getOrDefault(ThemeId.BLACK_BLUE),
@@ -248,6 +252,7 @@ fun writeSettingsMirror(context: Context, settings: SettingsData) = synchronized
             put("cookiePolicy", settings.cookiePolicy.name)
             put("javaScript", settings.javaScript)
             put("blockPopups", settings.blockPopups)
+            put("powerSaving", settings.powerSaving)
             put("theme", settings.theme.name)
             put("language", settings.language.name)
             put("desktopHosts", JSONArray(settings.desktopHosts.toList()))

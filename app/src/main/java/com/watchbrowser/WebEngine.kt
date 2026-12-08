@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
+import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import android.view.InputDevice
@@ -108,6 +109,9 @@ class BrowserTab(
     var geckoView: GeckoView? = null
     var loadedUrl: String? = null
     var stopRequested = false
+    // Set when Gecko tells us that the content process died. The Android view and the
+    // GeckoSession cannot be reused after this point, so the tab is rebuilt on retry/resume.
+    var sessionDead = false
 }
 
 class BrowserController(
@@ -120,6 +124,7 @@ class BrowserController(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     var settings: SettingsData = container.settings.state.value
         private set
+    private var thermalPressure = false
 
     val tabs = androidx.compose.runtime.mutableStateListOf<BrowserTab>()
     var activeId by mutableStateOf("")
@@ -197,6 +202,8 @@ class BrowserController(
                 .displayDensityOverride(1.0f)
                 .javaScriptEnabled(true)
                 .forceUserScalableEnabled(true)
+                // MSAA is expensive on a tiny wearable GPU. Power saving turns it off.
+                .glMsaaLevel(if (settings.powerSaving) 0 else 4)
                 .remoteDebuggingEnabled(false)
                 .consoleOutput(false)
                 .contentBlocking(blocking)
@@ -281,6 +288,7 @@ class BrowserController(
             if (newSettings.adblock) ContentBlocking.EtpLevel.STRICT
             else ContentBlocking.EtpLevel.NONE
         )
+        applyPowerSettings()
         tabs.forEach { tab ->
             tab.session?.let { configureSession(tab, it) }
         }
@@ -299,6 +307,38 @@ class BrowserController(
         val cb = sharedRuntime?.settings?.contentBlocking ?: return
         cb.setCookieBehavior(cookieBehavior())
         cb.setCookieBehaviorPrivateMode(cookieBehavior())
+    }
+
+    private fun applyPowerSettings() {
+        val msaa = if (settings.powerSaving || thermalPressure) 0 else 4
+        runCatching { sharedRuntime?.settings?.setGlMsaaLevel(msaa) }
+    }
+
+    /**
+     * Called from the activity's thermal listener. Moderate pressure disables MSAA; severe
+     * pressure also stops an in-flight page load so the watch can cool. Autoplay is always
+     * denied by the permission delegate, independent of this.
+     */
+    fun onThermalStatus(status: Int) {
+        val pressure = status >= PowerManager.THERMAL_STATUS_MODERATE
+        val changed = pressure != thermalPressure
+        thermalPressure = pressure
+        if (changed) {
+            applyPowerSettings()
+            onToast?.invoke(
+                if (pressure) strings().thermalReduced else strings().thermalNormal
+            )
+        }
+        if (status >= PowerManager.THERMAL_STATUS_SEVERE) {
+            val tab = activeTab ?: return
+            if (tab.loading) {
+                tab.stopRequested = true
+                tab.session?.stop()
+                tab.loading = false
+                tab.progress = 0
+                onToast?.invoke(strings().thermalLoadPaused)
+            }
+        }
     }
 
     fun newTab(activate: Boolean = true): BrowserTab? {
@@ -640,17 +680,30 @@ class BrowserController(
 
     fun retry() {
         val tab = activeTab ?: return
+        val url = tab.url ?: return
         tab.error = null
         tab.loading = true
         tab.stopRequested = false
-        val url = tab.url ?: return
-        if (tab.session == null) {
-            tab.loadedUrl = url
+        if (tab.sessionDead || tab.session == null) {
+            // A crashed/killed content process leaves the old GeckoSession unusable.
+            // Recreate both the session and its GeckoView instead of calling loadUri on
+            // a dead session (which used to leave the page permanently black).
+            tab.sessionDead = true
+            tab.loadedUrl = null
+            tab.hasPage = true
+            tab.showStart = false
             refreshHost()
-            tab.session?.loadUri(url)
-        } else {
-            tab.session?.loadUri(url)
+            if (tab.session == null) {
+                tab.loading = false
+                if (host != null) {
+                    tab.sessionDead = false
+                    tab.error = PageError(PageErrorKind.CRASHED, url, 0)
+                }
+                persist()
+            }
+            return
         }
+        tab.session?.loadUri(url)
     }
 
     fun findInPage(query: String) {
@@ -746,7 +799,14 @@ class BrowserController(
     fun onResume() {
         resumed = true
         val tab = activeTab ?: return
-        if (!tab.showStart && tab.error == null) {
+        if (tab.showStart) return
+        if (tab.sessionDead) {
+            // The OS may kill the Gecko content process while the watch is asleep.
+            // Reload into a fresh session instead of leaving the user on a dead page.
+            retry()
+            return
+        }
+        if (tab.error == null) {
             tab.session?.setActive(true)
             tab.session?.setFocused(true)
         }
@@ -793,6 +853,19 @@ class BrowserController(
     }
 
     private fun ensureView(tab: BrowserTab): GeckoView? {
+        if (tab.sessionDead) {
+            val url = tab.url
+            val hadPage = tab.hasPage && !tab.showStart
+            destroyTab(tab)
+            tab.sessionDead = false
+            tab.error = null
+            tab.loadedUrl = null
+            tab.url = url
+            tab.hasPage = hadPage
+            tab.showStart = !hadPage
+            tab.loading = hadPage
+            tab.stopRequested = false
+        }
         val session = ensureSession(tab) ?: return null
         var view = tab.geckoView
         if (view == null) {
@@ -1026,6 +1099,7 @@ class BrowserController(
 
             override fun onCrash(session: GeckoSession) {
                 if (!isLive(tab, session)) return
+                tab.sessionDead = true
                 tab.error = PageError(PageErrorKind.CRASHED, tab.url.orEmpty(), 0)
                 tab.loading = false
                 persist()
@@ -1033,6 +1107,7 @@ class BrowserController(
 
             override fun onKill(session: GeckoSession) {
                 if (!isLive(tab, session)) return
+                tab.sessionDead = true
                 tab.error = PageError(PageErrorKind.CRASHED, tab.url.orEmpty(), 0)
                 tab.loading = false
                 persist()
@@ -1061,8 +1136,12 @@ class BrowserController(
                     return GeckoResult.fromValue(GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY)
                 }
                 // GeckoView 140: autoplay permissions are 4 (inaudible) and 5 (audible).
+                // Automatic media is one of the biggest heat sources on a watch, so always
+                // deny it. Tap-to-play still works normally.
                 if (permission.permission == 4 || permission.permission == 5) {
-                    return GeckoResult.fromValue(GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW)
+                    return GeckoResult.fromValue(
+                        GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY
+                    )
                 }
                 val resource = permissionResource(permission.permission)
                 val remembered = container.permissions.decision(permission.uri, resource)
