@@ -234,7 +234,6 @@ fun SiteScreen(
                 settings = settings,
                 tab = tab,
                 isPrivate = isPrivate,
-                activeTabs = controller.tabs.size,
                 bookmarked = bookmarked,
                 secure = secure,
                 desktop = desktop,
@@ -373,7 +372,6 @@ private fun ControlPanel(
     settings: SettingsData,
     tab: BrowserTab,
     isPrivate: Boolean,
-    activeTabs: Int,
     bookmarked: BookmarkEntity?,
     secure: Boolean,
     desktop: Boolean,
@@ -455,8 +453,6 @@ private fun ControlPanel(
                 PanelAction(
                     icon = Icons.Filled.Tab,
                     description = strings.openTabs,
-                    badge = activeTabs.toString(),
-                    badgeColor = if (isPrivate) palette.privateColor else palette.accent,
                     onClick = onOpenTabs,
                 )
             }

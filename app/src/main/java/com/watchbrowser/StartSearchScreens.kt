@@ -181,15 +181,13 @@ fun StartScreen(
         ) {
             CircleIconButton(
                 icon = Icons.Filled.Tab,
-                description = strings.tabs + ": " + strings.tabCount(controller.tabs.size),
+                description = strings.tabs,
                 onClick = onTabs,
                 visualSize = 28.dp,
                 iconSize = 16.dp,
                 containerColor = palette.elevated,
                 contentColor = if (isPrivate) palette.privateColor else palette.text,
                 borderColor = if (isPrivate) palette.privateColor else null,
-                badge = controller.tabs.size.toString(),
-                badgeColor = if (isPrivate) palette.privateColor else palette.accent,
             )
             CircleIconButton(
                 icon = Icons.Filled.Settings,

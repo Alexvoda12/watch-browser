@@ -66,6 +66,7 @@ sealed interface Route {
     data object Bookmarks : Route
     data object History : Route
     data object Downloads : Route
+    data object Passwords : Route
     data object ClearData : Route
     data object About : Route
     data class AddressEditor(val initial: String) : Route
@@ -334,6 +335,7 @@ fun WatchBrowserRoot(
                         onOpenBookmarks = { openRoute(Route.Bookmarks) },
                         onOpenHistory = { openRoute(Route.History) },
                         onOpenDownloads = { openRoute(Route.Downloads) },
+                        onOpenPasswords = { openRoute(Route.Passwords) },
                         onOpenClearData = { openRoute(Route.ClearData) },
                         onOpenAbout = { openRoute(Route.About) },
                         onEditHomePage = { initial -> openRoute(Route.HomePageEditor(initial)) },
@@ -372,6 +374,15 @@ fun WatchBrowserRoot(
                         onBack = { closeTopRoute() },
                         onToast = { showToast(it) },
                     )
+                }
+                is Route.Passwords -> {
+                    if (!isPrivate) {
+                        PasswordsScreen(
+                            container = container,
+                            onBack = { closeTopRoute() },
+                            onToast = { showToast(it) },
+                        )
+                    }
                 }
                 is Route.ClearData -> {
                     ClearDataScreen(
@@ -607,6 +618,25 @@ fun WatchBrowserRoot(
                         }
                     }
                 }
+            }
+
+            val savePassword = controller.pendingPasswordSave
+            if (savePassword != null) {
+                val message = buildString {
+                    append(savePassword.host)
+                    if (savePassword.username.isNotBlank()) {
+                        append("\n")
+                        append(savePassword.username)
+                    }
+                }
+                ConfirmDialog(
+                    title = if (savePassword.update) strings.updatePassword else strings.savePassword,
+                    message = message,
+                    confirmText = if (savePassword.update) strings.update else strings.save,
+                    destructive = false,
+                    onDismiss = { controller.dismissPasswordSave() },
+                    onConfirm = { controller.savePassword(savePassword) },
+                )
             }
 
             val external = externalPrompt

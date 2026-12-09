@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
@@ -55,6 +56,7 @@ fun SettingsScreen(
     onOpenBookmarks: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenDownloads: () -> Unit,
+    onOpenPasswords: () -> Unit,
     onOpenClearData: () -> Unit,
     onOpenAbout: () -> Unit,
     onEditHomePage: (String) -> Unit,
@@ -202,6 +204,14 @@ fun SettingsScreen(
             leading = Icons.Filled.Download,
             onClick = onOpenDownloads,
         )
+        if (!isPrivate) {
+            SettingsRow(
+                title = strings.passwords,
+                subtitle = strings.passwordsHint,
+                leading = Icons.Filled.Lock,
+                onClick = onOpenPasswords,
+            )
+        }
         SettingsRow(
             title = strings.clearData,
             leading = Icons.Filled.Delete,

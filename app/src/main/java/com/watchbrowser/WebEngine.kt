@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
+import android.util.SparseArray
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
@@ -22,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import org.mozilla.geckoview.AllowOrDeny
+import org.mozilla.geckoview.Autofill
 import org.mozilla.geckoview.ContentBlocking
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
@@ -109,6 +111,8 @@ class BrowserTab(
     var geckoView: GeckoView? = null
     var loadedUrl: String? = null
     var stopRequested = false
+    var autofillSession: Autofill.Session? = null
+    var autofillNoticeAt = 0L
     // Set when Gecko tells us that the content process died. The Android view and the
     // GeckoSession cannot be reused after this point, so the tab is rebuilt on retry/resume.
     var sessionDead = false
@@ -133,6 +137,8 @@ class BrowserController(
         get() = tabs.firstOrNull { it.id == activeId }
 
     var pendingPermission by mutableStateOf<SitePermissionPrompt?>(null)
+        private set
+    var pendingPasswordSave by mutableStateOf<PasswordSavePrompt?>(null)
         private set
     var sessionRevision by mutableIntStateOf(0)
         private set
@@ -473,6 +479,8 @@ class BrowserController(
         runCatching { tab.session?.close() }
         tab.session = null
         tab.loadedUrl = null
+        tab.autofillSession = null
+        if (pendingPasswordSave?.tabId == tab.id) pendingPasswordSave = null
     }
 
     private fun limit(): Int = if (isPrivate) 3 else 5
@@ -770,6 +778,22 @@ class BrowserController(
         }
     }
 
+    fun savePassword(prompt: PasswordSavePrompt) {
+        val saved = container.passwords.save(prompt.host, prompt.username, prompt.password)
+        if (pendingPasswordSave == prompt) pendingPasswordSave = null
+        onToast?.invoke(
+            when {
+                !saved -> strings().passwordSaveFailed
+                prompt.update -> strings().passwordUpdated
+                else -> strings().passwordSaved
+            }
+        )
+    }
+
+    fun dismissPasswordSave() {
+        pendingPasswordSave = null
+    }
+
     fun snapshot(): SavedSession {
         val activeIndex = tabs.indexOfFirst { it.id == activeId }.coerceAtLeast(0)
         return SavedSession(
@@ -870,6 +894,9 @@ class BrowserController(
         var view = tab.geckoView
         if (view == null) {
             view = GeckoView(activity).apply {
+                // GeckoView installs its own Android Autofill delegate by default, which would
+                // replace our browser-level password manager. Keep that delegate ours.
+                setAutofillEnabled(false)
                 setBackgroundColor(android.graphics.Color.BLACK)
                 overScrollMode = View.OVER_SCROLL_NEVER
                 isVerticalScrollBarEnabled = false
@@ -928,6 +955,104 @@ class BrowserController(
 
     private fun isLive(tab: BrowserTab, session: GeckoSession): Boolean =
         tab.session === session && tabs.any { it.id == tab.id }
+
+    private fun collectAutofillNodes(root: Autofill.Node): List<Autofill.Node> {
+        val result = ArrayList<Autofill.Node>()
+        fun visit(node: Autofill.Node) {
+            result.add(node)
+            node.children.forEach(::visit)
+        }
+        visit(root)
+        return result
+    }
+
+    private fun autofillValue(root: Autofill.Session, node: Autofill.Node): String =
+        runCatching { root.dataFor(node).value?.toString().orEmpty() }.getOrDefault("")
+
+    /**
+     * Passwords are only offered on HTTPS and local development hosts. An HTTP page must never
+     * receive a saved login, even if its host happens to match.
+     */
+    private fun secureLoginContext(tab: BrowserTab): Boolean {
+        val url = tab.url ?: return false
+        if (url.startsWith("https://", ignoreCase = true)) return true
+        val host = normalizeHost(url)
+        return host == "localhost" || host == "127.0.0.1" || host == "::1" || host.endsWith(".localhost")
+    }
+
+    private fun maybeAutofill(tab: BrowserTab, session: GeckoSession, focused: Autofill.Node) {
+        if (isPrivate || !secureLoginContext(tab)) return
+        if (focused.hint != Autofill.Hint.PASSWORD &&
+            focused.hint != Autofill.Hint.USERNAME &&
+            focused.hint != Autofill.Hint.EMAIL_ADDRESS
+        ) return
+        val host = normalizeHost(focused.domain).ifBlank { normalizeHost(tab.url.orEmpty()) }
+        if (host.isBlank()) return
+        val entry = container.passwords.forHost(host).firstOrNull() ?: return
+        val autofill = tab.autofillSession ?: runCatching { session.autofillSession }.getOrNull() ?: return
+        val nodes = collectAutofillNodes(autofill.root)
+        val usernameNode = nodes.firstOrNull {
+            it.hint == Autofill.Hint.USERNAME || it.hint == Autofill.Hint.EMAIL_ADDRESS
+        }
+        val passwordNode = nodes.firstOrNull { it.hint == Autofill.Hint.PASSWORD } ?: return
+        if (autofillValue(autofill, passwordNode).isNotEmpty()) return
+        val currentUsername = usernameNode?.let { autofillValue(autofill, it) }.orEmpty()
+        if (currentUsername.isNotEmpty() &&
+            !currentUsername.equals(entry.username, ignoreCase = true)
+        ) return
+
+        val values = SparseArray<CharSequence>()
+        if (currentUsername.isEmpty() && usernameNode != null && entry.username.isNotEmpty()) {
+            runCatching { autofill.dataFor(usernameNode).id }.getOrNull()?.let {
+                values.put(it, entry.username)
+            }
+        }
+        runCatching { autofill.dataFor(passwordNode).id }.getOrNull()?.let {
+            values.put(it, entry.password)
+        }
+        if (values.size() == 0) return
+        autofill.autofill(values)
+        container.passwords.markUsed(entry.id)
+        if (BuildConfig.DEBUG) Log.d(TAG, "autofill filled ${values.size()} field(s)")
+        val now = SystemClock.uptimeMillis()
+        if (now - tab.autofillNoticeAt > 8_000) {
+            tab.autofillNoticeAt = now
+            onToast?.invoke(strings().passwordFilled)
+        }
+    }
+
+    private fun rememberLogin(
+        tab: BrowserTab,
+        session: GeckoSession,
+        committedNode: Autofill.Node,
+        committedData: Autofill.NodeData,
+    ) {
+        if (isPrivate || pendingPasswordSave != null || !secureLoginContext(tab)) return
+        val autofill = tab.autofillSession ?: runCatching { session.autofillSession }.getOrNull() ?: return
+        val nodes = collectAutofillNodes(autofill.root)
+        val passwordNode = nodes.firstOrNull { it.hint == Autofill.Hint.PASSWORD } ?: return
+        val password = autofillValue(autofill, passwordNode).ifBlank {
+            if (committedNode.hint == Autofill.Hint.PASSWORD) committedData.value.orEmpty() else ""
+        }
+        if (password.isEmpty()) return
+        val host = normalizeHost(committedNode.domain)
+            .ifBlank { normalizeHost(passwordNode.domain) }
+            .ifBlank { normalizeHost(tab.url.orEmpty()) }
+        if (host.isBlank()) return
+        val username = nodes.firstOrNull {
+            it.hint == Autofill.Hint.USERNAME || it.hint == Autofill.Hint.EMAIL_ADDRESS
+        }?.let { autofillValue(autofill, it) }.orEmpty()
+        val existing = container.passwords.matches(host, username)
+        if (existing?.password == password) return
+        if (BuildConfig.DEBUG) Log.d(TAG, "login commit: host=$host hasUsername=${username.isNotBlank()}")
+        pendingPasswordSave = PasswordSavePrompt(
+            tabId = tab.id,
+            host = host,
+            username = username,
+            password = password,
+            update = existing != null,
+        )
+    }
 
     private fun wireDelegates(tab: BrowserTab, session: GeckoSession) {
         session.navigationDelegate = object : GeckoSession.NavigationDelegate {
@@ -1124,6 +1249,44 @@ class BrowserController(
                 if (!link.isNullOrBlank() && isHttpUrl(link)) {
                     onLinkLongPress?.invoke(LinkHit(link, looksLikeDownload(link)))
                 }
+            }
+        }
+
+        session.autofillDelegate = object : Autofill.Delegate {
+            override fun onSessionStart(session: GeckoSession) {
+                if (!isLive(tab, session)) return
+                tab.autofillSession = runCatching { session.autofillSession }.getOrNull()
+                if (BuildConfig.DEBUG) Log.d(TAG, "autofill session start")
+            }
+
+            override fun onSessionCancel(session: GeckoSession) {
+                if (!isLive(tab, session)) return
+                tab.autofillSession = null
+            }
+
+            override fun onNodeFocus(
+                session: GeckoSession,
+                node: Autofill.Node,
+                data: Autofill.NodeData
+            ) {
+                if (!isLive(tab, session)) return
+                tab.autofillSession = runCatching { session.autofillSession }.getOrNull()
+                if (BuildConfig.DEBUG) {
+                    Log.d(TAG, "autofill focus hint=${node.hint} hasValue=${!data.value.isNullOrEmpty()}")
+                }
+                maybeAutofill(tab, session, node)
+            }
+
+            override fun onSessionCommit(
+                session: GeckoSession,
+                node: Autofill.Node,
+                data: Autofill.NodeData
+            ) {
+                if (!isLive(tab, session)) return
+                if (BuildConfig.DEBUG) {
+                    Log.d(TAG, "autofill commit hint=${node.hint} hasValue=${!data.value.isNullOrEmpty()}")
+                }
+                rememberLogin(tab, session, node, data)
             }
         }
 

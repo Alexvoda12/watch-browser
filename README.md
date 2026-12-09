@@ -7,9 +7,9 @@
 
 ## Скачать
 
-- **[WatchBrowser-1.0.1-universal.apk](https://github.com/Alexvoda12/watch-browser/releases/download/v1.0.1/WatchBrowser-1.0.1-universal.apk)** —
+- **[WatchBrowser-1.0.2-universal.apk](https://github.com/Alexvoda12/watch-browser/releases/download/v1.0.2/WatchBrowser-1.0.2-universal.apk)** —
   универсальный APK для `armeabi-v7a` и `arm64-v8a` (≈291 МБ).
-- **[WatchBrowser-1.0.1-source.zip](https://github.com/Alexvoda12/watch-browser/releases/download/v1.0.1/WatchBrowser-1.0.1-source.zip)** —
+- **[WatchBrowser-1.0.2-source.zip](https://github.com/Alexvoda12/watch-browser/releases/download/v1.0.2/WatchBrowser-1.0.2-source.zip)** —
   исходники проекта.
 
 | Старт | Поиск | Браузер |
@@ -17,8 +17,10 @@
 | <img src="docs/screenshots/01-start.png" width="180"> | <img src="docs/screenshots/02-search.png" width="180"> | <img src="docs/screenshots/03-browser.png" width="180"> |
 | **Панель** | **Вкладки** | **Настройки** |
 | <img src="docs/screenshots/04-panel.png" width="180"> | <img src="docs/screenshots/05-tabs.png" width="180"> | <img src="docs/screenshots/06-settings.png" width="180"> |
-| **О браузере** | **Реальные часы** | |
-| <img src="docs/screenshots/07-about.png" width="180"> | <img src="docs/screenshots/08-real-watch.png" width="180"> | |
+| **О браузере** | **Реальные часы** | **Пароли** |
+| <img src="docs/screenshots/07-about.png" width="180"> | <img src="docs/screenshots/08-real-watch.png" width="180"> | <img src="docs/screenshots/09-passwords.png" width="180"> |
+| **Сохранение пароля** | | |
+| <img src="docs/screenshots/10-save-password.png" width="180"> | | |
 
 ## Что умеет
 
@@ -36,6 +38,24 @@
 - Закладки, история (до 5000 записей), до 2 активных загрузок, поиск по странице,
   режим ПК, блокировка рекламы (ETP Strict + отключение для сайта), разрешения,
   очистка данных, две темы, RU/EN, предупреждение HTTP, без синхронизации.
+- **Сохранённые пароли и автозаполнение.** После входа на сайт браузер предлагает
+  сохранить логин и пароль. При следующем открытии формы пустые поля заполняются
+  автоматически. Пароли хранятся только на часах, зашифрованы AES-GCM ключом
+  Android Keystore и никогда не передаются наружу.
+
+## Что нового в 1.0.2
+
+- **Менеджер паролей.** Диалог «Сохранить пароль?» после успешного входа,
+  отдельный экран «Пароли» в настройках, удаление одного или всех сохранённых
+  логинов.
+- **Автозаполнение форм.** При фокусе на пустом поле логина или пароля браузер
+  подставляет самый свежий сохранённый вход для этого хоста. Если пароль на сайте
+  изменился, появляется предложение обновить сохранённый.
+- **Безопасность.** Записи шифруются AES-GCM с ключом в Android Keystore.
+  Автозаполнение работает только на HTTPS и локальных `localhost`-страницах,
+  никогда не срабатывает в приватном режиме и не пишет пароли в logcat.
+- **Без счётчика вкладок.** Цифровой бейдж рядом с кнопкой вкладок убран на
+  стартовом экране и в панели управления.
 
 ## Что нового в 1.0.1
 
@@ -59,7 +79,7 @@
 | Galaxy Watch 8 40 мм `SM-L320` | 396×396, 327 dpi | `armeabi-v7a` или `arm64-v8a` | универсальный APK содержит оба ABI; интерфейс может быть плотнее |
 | Эмулятор Wear OS | 480×480 | `x86_64` | проверено (debug и release) |
 
-**Про Guarantee для Watch 8.** Универсальный APK `WatchBrowser-1.0.1-universal.apk` содержит
+**Про Guarantee для Watch 8.** Универсальный APK `WatchBrowser-1.0.2-universal.apk` содержит
 нативные библиотеки и для 32-битного `armeabi-v7a`, и для 64-битного `arm64-v8a`, поэтому
 риск «не установится из-за ABI» устранён. Watch 8 44 мм по железу почти совпадает с Ultra2:
 тот же Exynos W1000, 2 ГБ RAM, 480×480 и Wear OS 6. Но 100% гарантию по ОС/прошивке и
@@ -94,7 +114,7 @@ ANDROID_HOME=$HOME/Android/Sdk \
 
 APK: `app/build/outputs/apk/release/app-release.apk` (package `com.watchbrowser`,
 debug-подпись для sideload). Готовый универсальный файл:
-`WatchBrowser-1.0.1-universal.apk` (≈291 МБ).
+`WatchBrowser-1.0.2-universal.apk` (≈291 МБ).
 
 Если какая-то нативная библиотека конфликтует с R8, можно собрать без минификации:
 
@@ -110,7 +130,7 @@ R8 вырезал внутренний класс, который native-код 
 
 1. Включить на часах «Отладка по Wi-Fi» (Wireless debugging) и узнать IP:порт.
 2. `adb connect <IP>:<PORT>`
-3. `adb install -r WatchBrowser-1.0.1-universal.apk`
+3. `adb install -r WatchBrowser-1.0.2-universal.apk`
 
 Первый запуск занимает время: GeckoView распаковывает ~65 МБ профиля.
 Освободите на часах не меньше 300–400 МБ. Во время установки и первого запуска
@@ -135,6 +155,11 @@ R8 вырезал внутренний класс, который native-код 
 - Жизненный цикл 1.0.1: процесс `:tab` убит при свёрнутом приложении, после возврата
   страница автоматически загрузилась в новом процессе; Retry после падения во
   foreground тоже восстанавливает страницу. Проверено на эмуляторе.
+- Пароли 1.0.2: вход на тестовую форму, диалог сохранения, запись в зашифрованном
+  хранилище, автозаполнение логина и пароля при фокусе, экран «Пароли» и удаление
+  записи. Проверено на эмуляторе; пароль ни разу не попал в logcat.
+- Счётчик вкладок убран на стартовом экране и в панели; вкладки по-прежнему
+  открываются и переключаются.
 - Автовоспроизведение заблокировано (`paused=true` для `<audio autoplay>`).
 - Термостатус: при `moderate` показывается экономичный режим, при возврате в норму —
   обычный; MSAA переключается в 0.
@@ -153,6 +178,9 @@ R8 вырезал внутренний класс, который native-код 
   используется системная геолокация.
 - Приватный режим очищает cookies, кэш и профиль при выходе; обычные вкладки
   сохраняются между запусками.
+- Пароли хранятся только на часах и не синхронизируются. После очистки данных
+  приложения или сброса ключа Android Keystore восстановить их нельзя. Системный
+  Android Autofill отключён: работает только встроенный менеджер браузера.
 - Приложение не синхронизирует данные и не отправляет их наружу.
 
 ## Структура
@@ -163,6 +191,7 @@ R8 вырезал внутренний класс, который native-код 
 - `SingleInputScreen.kt` — компактная адресная строка.
 - `StartSearchScreens.kt` — стартовый экран и экран поиска.
 - `UIRoot.kt`, `BrowserActivity.kt`, `PrivateActivity.kt` — навигация и жизненный цикл.
+- `Passwords.kt`, `PasswordsScreen.kt` — шифрованное хранилище логинов, автозаполнение, UI.
 - `Data.kt`, `SettingsStore.kt`, `SessionStore.kt` — Room/DataStore.
 - `proguard-rules.pro` — keep-правила GeckoView/Room для release.
 - `testserver.py` — локальный тестовый сайт для проверки.

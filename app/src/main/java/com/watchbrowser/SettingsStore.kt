@@ -289,4 +289,6 @@ class AppContainer(context: Context, val isPrivate: Boolean) {
     val settings: SettingsStore =
         if (isPrivate) PrivateSettingsStore(context) else MainSettingsStore(context)
     val permissions = PermissionStore(context, ephemeral = isPrivate)
+    /** Never used by the private browser; it keeps saved logins out of private sessions. */
+    val passwords = PasswordStore(context.applicationContext)
 }
